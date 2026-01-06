@@ -44,14 +44,18 @@ async def enroll(
 ):
     image = decode_image(await file.read())
     emb = extract_embedding(image)
-    print(f"[ENROLL] Raw embedding shape: {emb.shape}")  # Debug
+    print(f"[ENROLL] Raw embedding shape: {emb.shape}")
     
-    cancelable = cancelable_transform(emb)
-    print(f"[ENROLL] Cancelable shape: {cancelable.shape}")  # Debug
+    # Pass user_id to cancelable_transform
+    cancelable = cancelable_transform(emb, user_id)
+    print(f"[ENROLL] Cancelable shape: {cancelable.shape}")
 
     aad = build_aad(user_id)
-    encrypted = aes_encrypt(cancelable.tobytes(), aad)
-    print(f"[ENROLL] Encrypted bytes: {len(encrypted)}")  # Debug
+    cancelable_bytes = cancelable.tobytes()
+    print(f"[ENROLL] Cancelable bytes BEFORE encryption: {len(cancelable_bytes)}")
+    
+    encrypted = aes_encrypt(cancelable_bytes, aad)
+    print(f"[ENROLL] Encrypted bytes: {len(encrypted)}")
 
     record = FaceTemplate(
         user_id=user_id,
@@ -75,27 +79,21 @@ async def verify(
     aad = build_aad(user_id)
     decrypted_bytes = aes_decrypt(record.encrypted_template, aad)
     
-    print(f"[VERIFY] Encrypted blob size: {len(record.encrypted_template)}")
-    print(f"[VERIFY] Decrypted bytes: {len(decrypted_bytes)}")
-    
-    # Convert to float32 array
     stored = np.frombuffer(decrypted_bytes, dtype=np.float32)
-    print(f"[VERIFY] Stored shape: {stored.shape}")  # Should be (512,)
-    
-    # Safety check
-    if stored.shape[0] != 512:
-        raise HTTPException(500, f"Template corruption: expected 512 dims, got {stored.shape[0]}")
+    print(f"[VERIFY] Stored shape: {stored.shape}")
 
     image = decode_image(await file.read())
     emb = extract_embedding(image)
     print(f"[VERIFY] Raw embedding shape: {emb.shape}")
     
-    cancelable = cancelable_transform(emb)
+    # Pass user_id to cancelable_transform
+    cancelable = cancelable_transform(emb, user_id)
     print(f"[VERIFY] Cancelable shape: {cancelable.shape}")
 
     score = cosine_similarity(cancelable, stored)
+    print(f"[VERIFY] Similarity score: {score:.4f}")  # Important debug info!
 
     return {
         "similarity": score,
-        "match": score >= 0.85
+        "match": score >= 0.90
     }
